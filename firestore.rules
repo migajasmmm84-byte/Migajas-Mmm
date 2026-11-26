@@ -1,0 +1,389 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.role in ['teacher', 'student']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuiz(data) {
+      return data.keys().hasAll([
+          'title', 'subject', 'description', 'authorId', 'authorName',
+          'shareCode', 'isPublic', 'questionCount', 'questions',
+          'likesCount', 'playsCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'subject', 'description', 'authorId', 'authorName',
+          'shareCode', 'isPublic', 'questionCount', 'questions',
+          'likesCount', 'playsCount', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 60
+        && data.description is string && data.description.size() <= 400
+        && data.authorId is string && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.shareCode is string && data.shareCode.size() >= 6 && data.shareCode.size() <= 12 && data.shareCode.matches('^[A-Z0-9]+$')
+        && data.isPublic is bool
+        && data.questionCount is int && data.questionCount >= 1 && data.questionCount <= 50
+        && data.questions is list && data.questions.size() == data.questionCount && data.questions.size() >= 1 && data.questions.size() <= 50
+        && data.questions[0] is map
+        && data.likesCount is int && data.likesCount >= 0
+        && data.playsCount is int && data.playsCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuizLike(data) {
+      return data.keys().hasAll(['userId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'createdAt'])
+        && data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidQuizComment(data, quizId) {
+      return data.keys().hasAll(['quizId', 'quizIsPublic', 'authorId', 'authorName', 'authorRole', 'text', 'createdAt'])
+        && data.keys().hasOnly(['quizId', 'quizIsPublic', 'authorId', 'authorName', 'authorRole', 'text', 'createdAt'])
+        && data.quizId is string && data.quizId == quizId && isValidId(data.quizId)
+        && data.quizIsPublic is bool && data.quizIsPublic == true
+        && data.authorId is string && isValidId(data.authorId) && data.authorId == request.auth.uid
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.authorRole in ['teacher', 'student']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAttempt(data) {
+      return data.keys().hasAll([
+          'quizId', 'quizTitle', 'quizSubject', 'quizIsPublic',
+          'userId', 'userName', 'mode', 'score', 'correctCount',
+          'totalCount', 'streakMax', 'durationSeconds', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'quizId', 'quizTitle', 'quizSubject', 'quizIsPublic',
+          'userId', 'userName', 'mode', 'score', 'correctCount',
+          'totalCount', 'streakMax', 'durationSeconds', 'createdAt'
+        ])
+        && data.quizId is string && isValidId(data.quizId)
+        && data.quizTitle is string && data.quizTitle.size() >= 1 && data.quizTitle.size() <= 120
+        && data.quizSubject is string && data.quizSubject.size() >= 1 && data.quizSubject.size() <= 60
+        && data.quizIsPublic is bool
+        && data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80
+        && data.mode in ['exam', 'true_false_game', 'flashcards']
+        && data.score is int && data.score >= 0 && data.score <= 100
+        && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100
+        && data.totalCount is int && data.totalCount >= 1 && data.totalCount <= 100
+        && data.streakMax is int && data.streakMax >= 0 && data.streakMax <= 100
+        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAgendaItem(data) {
+      return data.keys().hasAll([
+          'userId', 'title', 'description', 'scheduledAtMs',
+          'reminderEnabled', 'reminderMinutesBefore', 'completed',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'title', 'description', 'scheduledAtMs',
+          'reminderEnabled', 'reminderMinutesBefore', 'completed',
+          'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.description is string && data.description.size() <= 400
+        && data.scheduledAtMs is int && data.scheduledAtMs >= 0
+        && data.reminderEnabled is bool
+        && data.reminderMinutesBefore is int && data.reminderMinutesBefore in [0, 10, 30, 60, 1440]
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAgendaSettings(data) {
+      return data.keys().hasAll(['userId', 'agendaTitle', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'agendaTitle', 'updatedAt'])
+        && data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid
+        && data.agendaTitle is string && data.agendaTitle.size() >= 1 && data.agendaTitle.size() <= 80
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubjectPlan(data) {
+      return data.keys().hasAll([
+          'userId', 'subject', 'knowledgePct', 'streakDays',
+          'lastStudiedDate', 'studyGoalMinutes', 'reminderEnabled',
+          'reminderTime', 'lastMonthlyEvalAtMs', 'monthlyHistory', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'subject', 'knowledgePct', 'streakDays',
+          'lastStudiedDate', 'studyGoalMinutes', 'reminderEnabled',
+          'reminderTime', 'lastMonthlyEvalAtMs', 'monthlyHistory', 'updatedAt'
+        ])
+        && data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60
+        && data.knowledgePct is int && data.knowledgePct >= 0 && data.knowledgePct <= 100
+        && data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 3650
+        && data.lastStudiedDate is string && data.lastStudiedDate.size() <= 20
+        && data.studyGoalMinutes is int && data.studyGoalMinutes >= 1 && data.studyGoalMinutes <= 240
+        && data.reminderEnabled is bool
+        && data.reminderTime is string && data.reminderTime.size() >= 4 && data.reminderTime.size() <= 10
+        && data.lastMonthlyEvalAtMs is int && data.lastMonthlyEvalAtMs >= 0
+        && data.monthlyHistory is list && data.monthlyHistory.size() <= 36
+        && (data.monthlyHistory.size() == 0 || data.monthlyHistory[0] is map)
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collections ---
+
+    // Owner-only PII profile
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt']);
+      allow delete: if false;
+
+      match /agendaSettings/{settingId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(settingId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(settingId)
+          && request.auth.uid == userId
+          && isValidAgendaSettings(incoming())
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(settingId)
+          && request.auth.uid == userId
+          && isValidAgendaSettings(incoming())
+          && incoming().userId == existing().userId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['agendaTitle', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    // Quizzes / Exams
+    match /quizzes/{quizId} {
+      allow get: if isSignedIn() && isValidId(quizId)
+        && (existing().authorId == request.auth.uid || existing().isPublic == true);
+      allow list: if isSignedIn()
+        && (resource.data.authorId == request.auth.uid || resource.data.isPublic == true);
+      allow create: if isVerifiedUser()
+        && isValidId(quizId)
+        && isValidQuiz(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().likesCount == 0
+        && incoming().playsCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(quizId)
+        && isValidQuiz(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().authorName == existing().authorName
+        && incoming().shareCode == existing().shareCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Owner edits quiz content or visibility
+          (
+            existing().authorId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'subject', 'description', 'isPublic',
+              'questionCount', 'questions', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Increment playsCount when a student/teacher completes or starts a quiz
+          (
+            (existing().isPublic == true || existing().authorId == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['playsCount', 'updatedAt'])
+            && incoming().playsCount == existing().playsCount + 1
+          )
+          ||
+          // Action 3: Atomic Like (must create /likes/{uid} in same batch)
+          (
+            existing().isPublic == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && incoming().likesCount == existing().likesCount + 1
+            && !exists(/databases/$(database)/documents/quizzes/$(quizId)/likes/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/quizzes/$(quizId)/likes/$(request.auth.uid))
+          )
+          ||
+          // Action 4: Atomic Unlike (must delete /likes/{uid} in same batch)
+          (
+            existing().isPublic == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && incoming().likesCount == existing().likesCount - 1
+            && incoming().likesCount >= 0
+            && exists(/databases/$(database)/documents/quizzes/$(quizId)/likes/$(request.auth.uid))
+            && !existsAfter(/databases/$(database)/documents/quizzes/$(quizId)/likes/$(request.auth.uid))
+          )
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(quizId)
+        && existing().authorId == request.auth.uid;
+
+      // Subcollection: Likes
+      match /likes/{userId} {
+        allow get: if isSignedIn() && isValidId(quizId) && isValidId(userId)
+          && userId == request.auth.uid;
+        allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(quizId)
+          && isValidId(userId)
+          && userId == request.auth.uid
+          && isValidQuizLike(incoming())
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/quizzes/$(quizId)).data.isPublic == true
+          && getAfter(/databases/$(database)/documents/quizzes/$(quizId)).data.likesCount
+             == get(/databases/$(database)/documents/quizzes/$(quizId)).data.likesCount + 1;
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidId(quizId)
+          && isValidId(userId)
+          && userId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/quizzes/$(quizId)).data.likesCount
+             == get(/databases/$(database)/documents/quizzes/$(quizId)).data.likesCount - 1;
+      }
+
+      // Subcollection: Comments
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(quizId) && isValidId(commentId)
+          && (existing().quizIsPublic == true || existing().authorId == request.auth.uid);
+        allow list: if isSignedIn()
+          && (resource.data.quizIsPublic == true || resource.data.authorId == request.auth.uid);
+        allow create: if isVerifiedUser()
+          && isValidId(quizId)
+          && isValidId(commentId)
+          && isValidQuizComment(incoming(), quizId)
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/quizzes/$(quizId)).data.isPublic == true;
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidId(quizId)
+          && isValidId(commentId)
+          && existing().authorId == request.auth.uid;
+      }
+    }
+
+    // Study & Exam Attempts
+    match /attempts/{attemptId} {
+      allow get: if isSignedIn() && isValidId(attemptId)
+        && (existing().userId == request.auth.uid || existing().quizIsPublic == true);
+      allow list: if isSignedIn()
+        && (resource.data.userId == request.auth.uid || resource.data.quizIsPublic == true);
+      allow create: if isVerifiedUser()
+        && isValidId(attemptId)
+        && isValidAttempt(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/quizzes/$(incoming().quizId))
+        && get(/databases/$(database)/documents/quizzes/$(incoming().quizId)).data.isPublic == incoming().quizIsPublic;
+      allow update: if false;
+      allow delete: if isVerifiedUser()
+        && isValidId(attemptId)
+        && existing().userId == request.auth.uid;
+    }
+
+    // Personal Agenda Activities & Reminders (Mi Agenda)
+    match /agendaItems/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(itemId)
+        && isValidAgendaItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(itemId)
+        && isValidAgendaItem(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'scheduledAtMs',
+            'reminderEnabled', 'reminderMinutesBefore', 'completed', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(itemId)
+        && existing().userId == request.auth.uid;
+    }
+
+    // Per-Subject Improvement Plans, Streaks, Goals & Monthly Evaluations (Materias a Mejorar)
+    match /subjectPlans/{planId} {
+      allow get: if isSignedIn() && isValidId(planId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(planId)
+        && isValidSubjectPlan(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(planId)
+        && isValidSubjectPlan(incoming())
+        && incoming().userId == existing().userId
+        && incoming().subject == existing().subject
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'knowledgePct', 'streakDays', 'lastStudiedDate',
+            'studyGoalMinutes', 'reminderEnabled', 'reminderTime',
+            'lastMonthlyEvalAtMs', 'monthlyHistory', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(planId)
+        && existing().userId == request.auth.uid;
+    }
+  }
+}

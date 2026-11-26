@@ -1,0 +1,6 @@
+{
+  "name": "EduQuiz",
+  "description": "Plataforma educativa para crear exámenes, estudiar con juegos dinámicos de verdadero o falso y colaborar entre profesores y estudiantes.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

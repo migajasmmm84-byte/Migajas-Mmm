@@ -1,0 +1,216 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile and role preference for EduQuiz.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["teacher", "student"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "Quiz": {
+      "title": "Quiz",
+      "description": "An educational exam or study deck containing multiple-choice and true/false questions.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 400 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "shareCode": { "type": "string", "minLength": 6, "maxLength": 12, "pattern": "^[A-Z0-9]+$" },
+        "isPublic": { "type": "boolean" },
+        "questionCount": { "type": "integer" },
+        "questions": { "type": "array" },
+        "likesCount": { "type": "integer" },
+        "playsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "subject",
+        "description",
+        "authorId",
+        "authorName",
+        "shareCode",
+        "isPublic",
+        "questionCount",
+        "questions",
+        "likesCount",
+        "playsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QuizLike": {
+      "title": "QuizLike",
+      "description": "User reaction/like on a public quiz.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "QuizComment": {
+      "title": "QuizComment",
+      "description": "Teacher or student discussion comment on a public quiz.",
+      "type": "object",
+      "properties": {
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quizIsPublic": { "type": "boolean" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorRole": { "type": "string", "enum": ["teacher", "student"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["quizId", "quizIsPublic", "authorId", "authorName", "authorRole", "text", "createdAt"]
+    },
+    "Attempt": {
+      "title": "Attempt",
+      "description": "Recorded study session, exam score, or True/False game result.",
+      "type": "object",
+      "properties": {
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quizTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "quizSubject": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "quizIsPublic": { "type": "boolean" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "mode": { "type": "string", "enum": ["exam", "true_false_game", "flashcards"] },
+        "score": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "totalCount": { "type": "integer" },
+        "streakMax": { "type": "integer" },
+        "durationSeconds": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "quizId",
+        "quizTitle",
+        "quizSubject",
+        "quizIsPublic",
+        "userId",
+        "userName",
+        "mode",
+        "score",
+        "correctCount",
+        "totalCount",
+        "streakMax",
+        "durationSeconds",
+        "createdAt"
+      ]
+    },
+    "AgendaItem": {
+      "title": "AgendaItem",
+      "description": "User agenda activity with description, scheduled date/time, and reminder configuration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "scheduledAtMs": { "type": "integer" },
+        "reminderEnabled": { "type": "boolean" },
+        "reminderMinutesBefore": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "description",
+        "scheduledAtMs",
+        "reminderEnabled",
+        "reminderMinutesBefore",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AgendaSettings": {
+      "title": "AgendaSettings",
+      "description": "Editable custom title for the user's personal agenda.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agendaTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "agendaTitle", "updatedAt"]
+    },
+    "SubjectPlan": {
+      "title": "SubjectPlan",
+      "description": "Per-subject knowledge percentage, daily study streak, exercise reminder settings, study timer goal, and monthly evaluation history.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "knowledgePct": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "lastStudiedDate": { "type": "string", "maxLength": 20 },
+        "studyGoalMinutes": { "type": "integer" },
+        "reminderEnabled": { "type": "boolean" },
+        "reminderTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "lastMonthlyEvalAtMs": { "type": "integer" },
+        "monthlyHistory": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "subject",
+        "knowledgePct",
+        "streakDays",
+        "lastStudiedDate",
+        "studyGoalMinutes",
+        "reminderEnabled",
+        "reminderTime",
+        "lastMonthlyEvalAtMs",
+        "monthlyHistory",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile with role (teacher or student) and email."
+    },
+    "/users/{userId}/agendaSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AgendaSettings" },
+      "description": "Owner-only customizable agenda name settings."
+    },
+    "/quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/Quiz" },
+      "description": "Created exams and study decks."
+    },
+    "/quizzes/{quizId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/QuizLike" },
+      "description": "Atomic like markers for public quizzes."
+    },
+    "/quizzes/{quizId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/QuizComment" },
+      "description": "Community comments and study Q&A on public quizzes."
+    },
+    "/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/Attempt" },
+      "description": "Student exam & study game attempt history and public quiz leaderboards."
+    },
+    "/agendaItems/{itemId}": {
+      "schema": { "$ref": "#/entities/AgendaItem" },
+      "description": "Owner-only scheduled activities and reminder notifications for Mi Agenda."
+    },
+    "/subjectPlans/{planId}": {
+      "schema": { "$ref": "#/entities/SubjectPlan" },
+      "description": "Owner-only subject knowledge percentage, daily streaks, study goal minutes, reminders, and monthly evaluations."
+    }
+  }
+}
